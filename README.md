@@ -1,16 +1,67 @@
+English | [简体中文](README.zh-CN.md)
+
 # Oh My Blueprint · OMBP
+
+[![Go CI and release](https://github.com/bingooyong/Oh-My-Blueprint/actions/workflows/ci-release.yml/badge.svg?branch=main)](https://github.com/bingooyong/Oh-My-Blueprint/actions/workflows/ci-release.yml)
+[![Release](https://img.shields.io/github/v/release/bingooyong/Oh-My-Blueprint)](https://github.com/bingooyong/Oh-My-Blueprint/releases/latest)
+[![Go Version](https://img.shields.io/github/go-mod/go-version/bingooyong/Oh-My-Blueprint)](go.mod)
+[![License: MIT](https://img.shields.io/github/license/bingooyong/Oh-My-Blueprint)](LICENSE)
 
 **Agent Engineering Blueprint — One Blueprint. Every Agent.**
 
-本地优先的 AI Agent 工程初始化与规则治理工具。根据工程文件生成可追溯画像，匹配版本化工程规则，逐步交付配置生成、持续维护、多 Agent 适配与 Skills 管理。
+OMBP (`ombp`) is a local-first tool for initializing AI Agent projects and governing their engineering rules. It builds a traceable profile from the files in a project, matches versioned engineering rules, and generates project instructions (`AGENTS.md` for Codex) together with a lock file that records where each rule came from.
 
-## 从源码运行
+The current release is [`v0.1.0`](https://github.com/bingooyong/Oh-My-Blueprint/releases/tag/v0.1.0). It provides offline scanning, rule resolution and rendering, project initialization, protected plan application, static checks, and explicit recovery. The full MVP, Update/Audit, multi-Agent adapters, Skills, AI features, and enterprise governance are still in progress; see the [Trellis implementation DAG](docs/implementation/task-dag.json). Command help lists only the entry points that actually exist, and unimplemented features do not return placeholder success.
 
-在仓库根目录使用 Go 1.25 或更高版本构建。当前开发版本为 `0.1.0-dev`。macOS arm64 和 Linux arm64 已实际运行扫描、计划应用和 CI 检查。[验收记录](docs/implementation/ACCEPTANCE.md)
+## Features
+
+- **Offline static scan.** `ombp scan` reads a limited set of manifest files. It does not run project scripts, access the network or any model, or read credential contents. Commands it reports are static declarations or candidates, with execution status `NOT_RUN`. Unknown results and results that exceed the scan budget are never upgraded to fully confirmed.
+- **Versioned rules.** `ombp rules list`, `ombp rules show <id>`, and `ombp rules validate` inspect the built-in rule set and project custom rules.
+- **Project initialization.** `ombp init` creates `AGENTS.md`, `.ombp/profile.json`, `.ombp/project.yaml`, and `.ombp/lock.yaml`. Changes are applied automatically only when every change creates a new file; updating existing files requires a reviewed plan.
+- **Preview and plans.** `--dry-run` and `--print-diff` preview changes without writing files. `--plan-out` saves a plan, and `--apply --plan` applies a reviewed plan.
+- **Static check.** `ombp check --ci` checks locked rules and current static project evidence.
+- **Diagnostics and profile.** `ombp doctor` diagnoses the local platform and project configuration. `ombp profile` reads the stored project profile. `ombp diff` previews planned changes.
+- **Explicit recovery.** `ombp recover` inspects and, when authorized, recovers a pending local file transaction or removes an orphaned writer lock.
+
+Only the `codex` adapter is implemented. Passing another value to `--agent` is rejected.
+
+## Installation
+
+### Download a release
+
+Download the archive for your platform from the [latest release](https://github.com/bingooyong/Oh-My-Blueprint/releases/latest), together with `checksums.txt`:
+
+| Platform | Architectures | Archive |
+| --- | --- | --- |
+| Linux | amd64, arm64 | `ombp_<version>_linux_<arch>.tar.gz` |
+| macOS | amd64, arm64 | `ombp_<version>_darwin_<arch>.tar.gz` |
+| Windows | amd64, arm64 | `ombp_<version>_windows_<arch>.zip` |
+
+Verify the checksums after downloading the archives and `checksums.txt` into one directory:
 
 ```sh
+sha256sum -c checksums.txt        # Linux
+shasum -a 256 -c checksums.txt    # macOS
+```
+
+Extract the archive and put `ombp` (or `ombp.exe`) on your `PATH`. Each archive also contains `LICENSE`. Release binaries report the release version, for example `0.1.0`.
+
+### Build from source
+
+Building requires Go 1.25 or later (the minimum declared in [`go.mod`](go.mod)). The Go module path is `github.com/bingooyong/oh-my-blueprint`.
+
+```sh
+git clone https://github.com/bingooyong/Oh-My-Blueprint.git
+cd Oh-My-Blueprint
 make build
 ./build/ombp version --format json
+```
+
+To install from source into `GOBIN`, run `go install ./cmd/ombp` in the repository, or `go install github.com/bingooyong/oh-my-blueprint/cmd/ombp@v0.1.0`. Binaries built this way do not receive the release version injected by GoReleaser and report the development version `0.1.0-dev`.
+
+From the repository root you can also run:
+
+```sh
 ./build/ombp scan . --format json
 ./build/ombp rules list --format json
 ./build/ombp rules validate . --format json
@@ -18,58 +69,101 @@ make build
 make check
 ```
 
-Go module 为 `github.com/bingooyong/oh-my-blueprint`，最低版本设计为 Go 1.25，本轮本地工具链为 Go 1.27.3。当前严格项目读取在 macOS/Linux 实现；Windows 会明确拒绝，不因交叉编译成功宣称安全读取支持。
+`make check` runs formatting, `go vet`, the race-enabled test suite, the schema check, and `scripts/check_plan.py`.
 
-本地安装可在源码仓库运行 `go install ./cmd/ombp`。版本标签、归档和校验方法见[发布说明](docs/implementation/RELEASE.md)。
+## Platform support
 
-扫描只读取受限的声明文件，不执行项目脚本，不访问网络或模型，不读取凭证内容。返回的命令是静态声明/候选，执行状态为 `NOT_RUN`。未知或超预算结果不会升级为完整确认。Python/Go 的声明识别支持矩阵与后续缺口随实施报告维护。
+Strict project reads and writes are implemented for macOS and Linux. Windows explicitly refuses them; a successful cross-compile does not mean secure file access is supported on Windows. macOS arm64 and Linux arm64 have run scanning, plan application, and CI checks; see the [acceptance record](docs/implementation/ACCEPTANCE.md).
 
-目前提供离线扫描、规则解析/渲染、项目初始化、受保护应用、静态 Check 和显式恢复切片。完整 MVP、Update/Audit、多 Agent、Skills、AI 和企业治理按 [Trellis 实施 DAG](docs/implementation/task-dag.json)继续推进。命令帮助只展示真实可用入口，未实现功能不提供成功占位。
+## What a new project gets
 
-## 新工程会生成什么
+The [complete AGENTS.md of an empty project](docs/examples/empty-project/AGENTS.md) was generated by Codex template 1.1.1. The P0 security and production-authorization rules and the P1 Git-authorization rules come first. The version, source, and digest of each rule are stored in `.ombp/lock.yaml`. An empty project tells you to verify commands from its configuration.
 
-[空工程的完整 AGENTS.md](docs/examples/empty-project/AGENTS.md) 由 Codex 模板 1.1.1 实际生成。P0 安全与生产授权、P1 Git 授权位于开头，逐条规则的版本、来源和摘要保存在 `.ombp/lock.yaml`。空工程会提示从配置核实命令。
+The "项目实战" (project practice) section at the end of the root file is edited by the project maintainers. For example, if the team has installed `$html-canvas-report` and agreed on an output directory, you can write: "When a visual regression report is needed, call `$html-canvas-report` and save it to `docs/qa/reports/`." Record only conventions that apply to this project. The manual section can be edited or deleted after it is first created. For projects still locked to an older template, this version reports generator version drift.
 
-根文件末尾的“项目实战”由项目维护者编辑。例如，团队已安装 `$html-canvas-report` 且已约定产物目录时，可以写入“需要可视化回归报告时，调用 `$html-canvas-report`，保存至 `docs/qa/reports/`”。只记录适用于本工程的约定。手工区首次创建后可修改或删除。对仍锁定旧模板的工程，本版会报告生成器版本漂移。
+## Initialize another project
 
-## 初始化其他工程
-
-将 `ombp` 放到 PATH 后，在目标项目目录运行：
+With `ombp` on your `PATH`, run this in the target project directory:
 
 ```sh
 ombp init
 ```
 
-默认生成 `AGENTS.md`、`.ombp/profile.json`、`.ombp/project.yaml` 和 `.ombp/lock.yaml`。也可以用 `ombp init /path/to/project` 指定目标目录。只有全部改动都是创建文件时才自动应用，更新已有文件需要审阅计划。
+By default this creates `AGENTS.md`, `.ombp/profile.json`, `.ombp/project.yaml`, and `.ombp/lock.yaml`. Use `ombp init /path/to/project` to choose another target directory. Changes are applied automatically only when every change creates a new file; updating existing files requires a reviewed plan.
 
 ```sh
-# 预览不写文件，也不执行被扫描工程中的命令
+# Preview without writing files or running commands from the scanned project
 ombp init /path/to/project --dry-run --print-diff
 
-# 显式保存计划到一个不存在的文件，审阅后再应用
+# Save the plan to a file that does not exist yet, review it, then apply it
 ombp init /path/to/project --plan-out /tmp/ombp-reviewed-plan.json --format json
 ombp init /path/to/project --apply --plan /tmp/ombp-reviewed-plan.json --format json
 ombp check /path/to/project --ci --format json
 ```
 
-已有手写 AGENTS.md、人工改过的受管区、override、生效版本变化、过期或伪造计划会被保护/阻断，当前不提供强制覆盖或自动接管。手工区逐字保留，并计入默认 32 KiB 累计指令预算。计划文件路径拒绝敏感目录和用户创建的父级符号链接；macOS 固定系统 `/var`、`/tmp`、`/etc` 别名单独正规化。
+An existing hand-written `AGENTS.md`, a manually edited managed section, overrides, a change in the effective version, and stale or forged plans are protected or blocked. This version does not provide forced overwrite or automatic adoption. The manual section is preserved verbatim and counts toward the default cumulative instruction budget of 32 KiB. Plan file paths reject sensitive directories and user-created parent symbolic links; the fixed macOS system aliases `/var`, `/tmp`, and `/etc` are normalized separately.
 
-真实中断留下日志时，先执行 `ombp recover /path/to/project --format json` 审阅恢复条目；随后用返回的 `journal_sha256` 执行 `ombp recover /path/to/project --apply --journal-sha <sha256> --format json`。恢复不自动触发，活动/未知写入者及冲突人工修改均受到保护。日志为本地恢复数据，其哈希不证明数据来源可信，仍需审阅内容。
+## Recovery
 
-如果进程在日志创建前或清除后退出，预览会识别无日志且可确认已退出的写入者，返回 `orphaned_mutex` 与 `mutex_sha256`。用 `recover --apply --mutex-sha <sha256>` 仅移除该写入锁，保留工程文件。摘要绑定到当前项目和锁记录。
+If an interrupted run leaves a journal, first run `ombp recover /path/to/project --format json` to review the recovery entries. Then use the returned `journal_sha256` to run `ombp recover /path/to/project --apply --journal-sha <sha256> --format json`. Recovery never starts automatically, and active or unknown writers and conflicting manual edits are protected. The journal is local recovery data; its hash does not prove that the data is trustworthy, so the contents still need review.
 
-静态 Check 的退出码为 0（当前静态范围无阻断）、1（质量/未知项）、2（配置错误）、3（检查未完整执行）、4（安全/归属/完整性阻断）。0 不证明工程构建、测试或 Agent 原生加载成功。保存画像标记 `counters_omitted=true`，不把易变遍历计数写入可复现产物；精确计数从本次 scan 报告取得。
+If the process exits before the journal is created or after it is cleared, the preview identifies a writer that has no journal and can be confirmed to have exited, and returns `orphaned_mutex` and `mutex_sha256`. Run `recover --apply --mutex-sha <sha256>` to remove only that writer lock and keep the project files. The digest is bound to the current project and lock record.
 
-`check --format json --output check-report.json` 可在项目根创建报告，已有文件会受到保护。严格 Dry Run 拒绝保存报告或计划。`check` 会定位已移除或迁移的命令声明，并检查实际读取的指令文件里的本地 Markdown 内联链接。
+## Check results and configuration
 
-`init --config engineering.yaml` 选择项目内已有的配置。计划绑定该路径和文件摘要，应用时自动使用计划中的配置。后续执行 `check`、`doctor`、`init`、`diff` 时，用 `--config engineering.yaml` 选定它。
+Static `check` exit codes:
 
-## 设计与实施
+| Code | Meaning |
+| --- | --- |
+| 0 | No blocking issue in the current static scope |
+| 1 | Quality issue or unknown item |
+| 2 | Configuration error |
+| 3 | Check did not run completely |
+| 4 | Security, ownership, or integrity block |
 
-- [设计文档导航](docs/README.md)
-- [实施契约](docs/implementation/CONTRACTS.md)
-- [依赖选择与安全 API](docs/implementation/DEPENDENCIES.md)
-- [适配器官方依据](docs/implementation/ADAPTER-EVIDENCE.md)
-- [当前验收证据与剩余工作](docs/implementation/ACCEPTANCE.md)
+Exit code 0 does not prove that the project builds, that its tests pass, or that an Agent loads the instructions natively. A saved profile is marked `counters_omitted=true` so that volatile traversal counts are not written into reproducible artifacts; exact counts come from the `scan` report of that run.
 
-目标仓库名是 `oh-my-blueprint`；实际远程更名、包注册和发布尚未执行。AGENTS.md 提供行为指引，硬权限与 CI 门禁仍需工具和平台保障。
+`check --format json --output check-report.json` creates a report in the project root; an existing file is protected. Strict dry runs refuse to save reports or plans. `check` locates command declarations that were removed or moved, and checks local inline Markdown links in the instruction files it actually reads.
+
+`init --config engineering.yaml` selects an existing configuration inside the project. The plan is bound to that path and the file digest, and applying the plan uses the configuration recorded in it. Later `check`, `doctor`, `init`, and `diff` runs select it with `--config engineering.yaml`.
+
+## Command reference
+
+| Command | Purpose |
+| --- | --- |
+| `ombp version` | Show the tool version |
+| `ombp scan [path]` | Read manifests without executing project code |
+| `ombp init [path]` | Initialize the project, creating missing files |
+| `ombp diff [path]` | Preview planned changes |
+| `ombp check [path]` | Check locked rules and current static project evidence |
+| `ombp doctor [path]` | Diagnose the local platform and project configuration |
+| `ombp profile [path]` | Read the stored project profile |
+| `ombp recover [path]` | Explicitly recover a pending local file transaction |
+| `ombp rules list` | List bundled rules |
+| `ombp rules show <id>` | Show one bundled rule |
+| `ombp rules validate [path]` | Validate built-in and project custom rules |
+
+Global flags are `--format text|json`, `--ci`, and `--output`. Run `ombp <command> --help` for the flags of each command.
+
+## Releases
+
+Pushing a `v*` tag runs the [Go CI and release workflow](.github/workflows/ci-release.yml). After the checks pass, GoReleaser publishes a GitHub Release with the six platform archives and `checksums.txt`. See [Build and release OMBP](docs/implementation/RELEASE.md) for details.
+
+## Design and implementation
+
+- [Design documentation index](docs/README.md)
+- [Implementation contracts](docs/implementation/CONTRACTS.md)
+- [Dependency choices and safe APIs](docs/implementation/DEPENDENCIES.md)
+- [Official sources for adapters](docs/implementation/ADAPTER-EVIDENCE.md)
+- [Current acceptance evidence and remaining work](docs/implementation/ACCEPTANCE.md)
+- [Build and release](docs/implementation/RELEASE.md)
+
+`AGENTS.md` provides behavioral guidance. Hard permissions and CI gates still need to be enforced by tools and the platform.
+
+## Security
+
+See [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE) © 2026 bingooyong
